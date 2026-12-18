@@ -12,7 +12,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 
 |               Onrush by Codemaster Boot Image PC                   |
 | :-----------------------------------------------------------: |
-| <img width="1920" height="1080" alt="Codemasters-Boot-Image_PC_EU" src="https://github.com/user-attachments/assets/607a589e-d546-43de-b5e4-383aca110b16" />|
+| <img width="1920" height="1080" alt="Codemasters-Boot-Image_PC_EU" src="https://github.com/user-attachments/assets/9b2f9956-22ff-41a3-9edc-3f2781e6e557" />|
 
 # General information
 
