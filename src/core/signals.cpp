@@ -143,6 +143,38 @@ static LONG WINAPI SignalHandler(EXCEPTION_POINTERS* pExp) noexcept {
         use_static_windows_guest_red_zone_protection ? static_protection_exception : true;
     if (report_unhandled) {
         LOG_CRITICAL(Debug, "Unhandled Exception code {:#x} at {}", code, address);
+        if (pExp != nullptr && pExp->ExceptionRecord != nullptr && pExp->ContextRecord != nullptr) {
+            const auto* rec = pExp->ExceptionRecord;
+            const CONTEXT& c = *pExp->ContextRecord;
+            if (code == EXCEPTION_ACCESS_VIOLATION && rec->NumberParameters >= 2) {
+                const auto kind = rec->ExceptionInformation[0];
+                LOG_CRITICAL(Debug, "Access violation: {} of address {:#x}",
+                             kind == 0 ? "read" : (kind == 1 ? "write" : "execute"),
+                             static_cast<u64>(rec->ExceptionInformation[1]));
+            }
+            LOG_CRITICAL(Debug, "RIP={:#x} RSP={:#x} RBP={:#x}", static_cast<u64>(c.Rip),
+                         static_cast<u64>(c.Rsp), static_cast<u64>(c.Rbp));
+            LOG_CRITICAL(Debug, "RAX={:#x} RBX={:#x} RCX={:#x} RDX={:#x}", static_cast<u64>(c.Rax),
+                         static_cast<u64>(c.Rbx), static_cast<u64>(c.Rcx), static_cast<u64>(c.Rdx));
+            LOG_CRITICAL(Debug, "RSI={:#x} RDI={:#x} R8={:#x} R9={:#x}", static_cast<u64>(c.Rsi),
+                         static_cast<u64>(c.Rdi), static_cast<u64>(c.R8), static_cast<u64>(c.R9));
+            LOG_CRITICAL(Debug, "R10={:#x} R11={:#x} R12={:#x} R13={:#x}", static_cast<u64>(c.R10),
+                         static_cast<u64>(c.R11), static_cast<u64>(c.R12), static_cast<u64>(c.R13));
+            LOG_CRITICAL(Debug, "R14={:#x} R15={:#x}", static_cast<u64>(c.R14),
+                         static_cast<u64>(c.R15));
+            // Dump the 16 bytes of code at RIP, if that memory is readable.
+            MEMORY_BASIC_INFORMATION mbi{};
+            const auto* rip = reinterpret_cast<const unsigned char*>(c.Rip);
+            if (VirtualQuery(rip, &mbi, sizeof(mbi)) != 0 && mbi.State == MEM_COMMIT &&
+                (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) == 0 &&
+                rip + 16 <= static_cast<const unsigned char*>(mbi.BaseAddress) + mbi.RegionSize) {
+                std::string bytes;
+                for (int i = 0; i < 16; i++) {
+                    bytes += fmt::format("{:02x} ", rip[i]);
+                }
+                LOG_CRITICAL(Debug, "Code bytes at RIP: {}", bytes);
+            }
+        }
         Common::Singleton<Core::Emulator>::Instance()->Shutdown();
     }
 
