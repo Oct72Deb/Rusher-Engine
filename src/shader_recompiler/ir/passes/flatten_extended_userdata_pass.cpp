@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <bit>
 #include <unordered_map>
 #include <boost/container/flat_map.hpp>
 #include <queue>
@@ -504,6 +505,8 @@ static bool IsAllowedOffsetInstruction(const IR::Inst* inst) {
     case IR::Opcode::BitFieldUExtract:
     case IR::Opcode::ReadFirstLane:
     case IR::Opcode::ReadLane:
+    case IR::Opcode::BitCastU32F32:
+    case IR::Opcode::BitFieldSExtract:
         return true;
     default:
         return false;
@@ -570,6 +573,32 @@ static bool ComputeOffset(Xbyak::CodeGenerator& c, Xbyak::Reg32 reg, PassInfo& p
             return true;
         }
         return ComputeOffset(c, reg, pass_info, inst->Arg(0));
+    case IR::Opcode::BitCastU32F32:
+        // Pure bit reinterpretation: the 32 bits are the same.
+        if (inst->Arg(0).IsImmediate()) {
+            c.mov(reg, std::bit_cast<u32>(inst->Arg(0).F32()));
+            return true;
+        }
+        return ComputeOffset(c, reg, pass_info, inst->Arg(0));
+    case IR::Opcode::BitFieldSExtract: {
+        // Only the common case with immediate offset/count is supported.
+        if (!inst->Arg(1).IsImmediate() || !inst->Arg(2).IsImmediate()) {
+            return false;
+        }
+        const u32 off = inst->Arg(1).U32();
+        const u32 cnt = inst->Arg(2).U32();
+        if (cnt == 0 || off + cnt > 32) {
+            return false;
+        }
+        if (inst->Arg(0).IsImmediate()) {
+            c.mov(reg, inst->Arg(0).U32());
+        } else if (!ComputeOffset(c, reg, pass_info, inst->Arg(0))) {
+            return false;
+        }
+        c.shl(reg, 32 - off - cnt);
+        c.sar(reg, 32 - cnt);
+        return true;
+    }
     default:
         LOG_ERROR(Render_Recompiler, "Unexpected instruction for offset computation, {}",
                   magic_enum::enum_name(inst->GetOpcode()));
