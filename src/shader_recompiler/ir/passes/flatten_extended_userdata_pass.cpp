@@ -571,7 +571,14 @@ static inline bool PushPtr(Xbyak::CodeGenerator& c, PassInfo& pass_info, const I
     if (off_dw.IsImmediate()) {
         c.mov(rdi, ptr[rdi + (off_dw.U32() << 2)]);
     } else {
-        ABORT_ON_FAILURE(ComputeOffset(c, r10d, pass_info, off_dw));
+        // ComputeOffset can fail while generating the SRT walker when the guest
+        // shader uses an offset expression that this pass cannot evaluate. Since
+        // rdi was pushed above, restore it before returning to the caller; otherwise
+        // the generated walker would execute with an unbalanced stack.
+        if (!ComputeOffset(c, r10d, pass_info, off_dw)) {
+            c.pop(rdi);
+            return false;
+        }
         c.shl(r10d, 2);
         c.mov(r10d, r10d);
         c.mov(rdi, ptr[rdi + r10]);
